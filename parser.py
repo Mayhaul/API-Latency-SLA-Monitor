@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import json
 from datetime import date
+from math import isfinite
 from pathlib import Path
 
 from models import Rule, Telemetry
@@ -36,6 +37,8 @@ def load_telemetry(path: str | Path) -> list[Telemetry]:
                 response_time = float(row["response_time_ms"])
                 error_rate = float(row["error_rate"])
                 p95 = float(row["p95_ms"])
+                if not all(isfinite(value) for value in (response_time, error_rate, p95)):
+                    raise ValueError("metrics must be finite numbers")
                 if min(response_time, error_rate, p95) < 0:
                     raise ValueError("metrics cannot be negative")
                 if error_rate > 1:
@@ -75,6 +78,8 @@ def load_rules(path: str | Path) -> list[Rule]:
             raise ValueError(f"Duplicate rule id: {rule_id}")
         if rule_type not in RULE_TYPES:
             raise ValueError(f"Rule {rule_id}: unsupported type '{rule_type}'")
+        if not isfinite(threshold):
+            raise ValueError(f"Rule {rule_id}: threshold must be finite")
         if threshold < 0 or window_days < 1 or consecutive_days < 1:
             raise ValueError(f"Rule {rule_id}: thresholds and day counts must be non-negative/positive")
         if rule_type == "sla_breach" and consecutive_days < 1:
