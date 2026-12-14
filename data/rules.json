@@ -1,0 +1,33 @@
+{
+  "rules": [
+    {
+      "id": 1,
+      "type": "sla_breach",
+      "endpoint": "/v1/payments",
+      "threshold": 300,
+      "consecutive_days": 2,
+      "window_days": 2
+    },
+    {
+      "id": 2,
+      "type": "pct_spike",
+      "endpoint": "/v1/orders",
+      "threshold": 25,
+      "window_days": 2
+    },
+    {
+      "id": 3,
+      "type": "error_budget_burn",
+      "endpoint": "*",
+      "threshold": 0.015,
+      "window_days": 3
+    },
+    {
+      "id": 4,
+      "type": "p95_volatility",
+      "endpoint": "*",
+      "threshold": 120,
+      "window_days": 3
+    }
+  ]
+}
