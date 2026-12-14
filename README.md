@@ -1,24 +1,25 @@
 # API Latency SLA Monitor
 
-Wissen Technology - Campus Assessment
+**Wissen Technology | Campus Assessment**
 
-A Python command-line tool that analyzes **historical API telemetry** against configurable monitoring rules and prints alerts. It is an offline analysis tool, not a live monitoring service.
+A Python CLI tool that analyzes historical API telemetry against configurable monitoring rules and generates alerts. This is an offline analysis tool, not a live monitoring service.
 
 ## Features
 
-- Reads telemetry from CSV and rule definitions from JSON.
-- Sorts and evaluates records chronologically, even if the CSV is out of order.
-- Supports SLA breach, percentage spike, error-budget burn, and p95 volatility rules.
-- Supports endpoint-specific rules or the wildcard endpoint `*`.
+- Reads historical telemetry from CSV and rule definitions from JSON.
+- Evaluates records chronologically, regardless of CSV row order.
+- Supports four monitoring rules: SLA breach, percentage spike, error-budget burn, and p95 volatility.
+- Supports endpoint-specific rules and the wildcard endpoint `*`.
+- Handles duplicate daily observations through daily aggregation.
 - Produces deterministic, chronologically sorted alerts.
 - Uses only the Python standard library at runtime.
 
 ## Requirements
 
 - Python 3.10+
-- pytest (for running tests)
+- `pytest` for running tests.
 
-## Run
+## Running the Project
 
 From the repository root:
 
@@ -26,120 +27,92 @@ From the repository root:
 python main.py --telemetry data/telemetry.csv --rules data/rules.json
 ```
 
-Write the report to a file:
+To save the alerts to a file:
 
 ```bash
 python main.py --telemetry data/telemetry.csv --rules data/rules.json --output alerts.txt
 ```
 
-Run tests:
+Run the test suite:
 
 ```bash
 python -m pip install -r requirements.txt
 python -m pytest
 ```
 
-## Input formats
+## Input Formats
 
-### Telemetry CSV
+**Telemetry CSV**
 
-The CSV must contain these columns:
+The CSV must contain the following columns:
 
-| Column | Meaning |
+| Column | Description |
 |---|---|
-| `date` | Observation date in `YYYY-MM-DD` format |
-| `endpoint` | API endpoint, such as `/v1/payments` |
-| `response_time_ms` | Average response time for the endpoint on that date, in milliseconds |
-| `error_rate` | Error rate as a decimal from `0` to `1` |
-| `p95_ms` | 95th-percentile response time for that endpoint and date, in milliseconds |
+| `date` | Observation date (`YYYY-MM-DD`) |
+| `endpoint` | API endpoint |
+| `response_time_ms` | Average response time in milliseconds |
+| `error_rate` | Error rate as a decimal between 0 and 1 |
+| `p95_ms` | 95th-percentile response time in milliseconds |
 
-If multiple rows exist for the same endpoint and date, the monitor averages each metric before evaluating rules.
+Multiple observations for the same endpoint on the same date are averaged before evaluation.
 
-### Rules JSON
+**Rules JSON**
 
-Use a top-level `rules` array. Each rule has:
+The JSON file contains a top-level `rules` array. Each rule defines an `id`, `type`, and `threshold`. Optional fields include `endpoint`, `window_days`, and `consecutive_days`.
 
-| Field | Required | Meaning |
-|---|---|---|
-| `id` | Yes | Unique integer used in the alert output |
-| `type` | Yes | One of the four supported rule types |
-| `threshold` | Yes | Numeric threshold |
-| `endpoint` | No | Endpoint to monitor; defaults to `*` (all endpoints) |
-| `window_days` | No | Window length in calendar days; defaults to `1` |
-| `consecutive_days` | No | Consecutive breach duration for SLA rules; defaults to `2` |
+Supported rule types:
 
-Example:
+| Rule | Behaviour |
+|---|---|
+| `sla_breach` | Triggers when response time exceeds the threshold for the configured number of consecutive calendar days. |
+| `pct_spike` | Compares the current day's response time against the average of the preceding window. |
+| `error_budget_burn` | Triggers when the average error rate over a trailing window exceeds the threshold. |
+| `p95_volatility` | Triggers when the difference between the highest and lowest p95 values within a trailing window exceeds the threshold. |
 
-```json
-{
-  "rules": [
-    {
-      "id": 1,
-      "type": "sla_breach",
-      "endpoint": "/v1/payments",
-      "threshold": 300,
-      "consecutive_days": 2
-    },
-    {
-      "id": 2,
-      "type": "pct_spike",
-      "endpoint": "/v1/orders",
-      "threshold": 25,
-      "window_days": 5
-    },
-    {
-      "id": 3,
-      "type": "error_budget_burn",
-      "endpoint": "*",
-      "threshold": 0.015,
-      "window_days": 7
-    },
-    {
-      "id": 4,
-      "type": "p95_volatility",
-      "endpoint": "*",
-      "threshold": 120,
-      "window_days": 4
-    }
-  ]
-}
-```
-
-## Rule semantics
-
-- **`sla_breach`**: fires on the day the configured number of consecutive calendar days above the response-time threshold is reached. A missing date breaks the streak.
-- **`pct_spike`**: compares the current day's average response time with the arithmetic mean of the preceding `window_days` calendar days. The current day is excluded from the baseline. It fires when the increase is greater than or equal to the percentage threshold.
-- **`error_budget_burn`**: fires when the arithmetic mean error rate over the trailing `window_days` calendar days is strictly greater than the threshold. All dates in the window must be present.
-- **`p95_volatility`**: fires when the difference between the maximum and minimum daily p95 values in the trailing `window_days` calendar days is strictly greater than the threshold. All dates in the window must be present.
-
-Incomplete windows are skipped rather than treating missing dates as zero. Percentage spikes are skipped when the baseline is zero.
+Incomplete trailing windows are skipped. Missing dates are not treated as observations, and percentage spikes are skipped when the baseline is zero.
 
 ## Output
 
-Each alert is printed as:
+Alerts follow this format:
 
 ```text
 YYYY-MM-DD  RULE_ID  ENDPOINT  RULE_DESCRIPTION
 ```
 
-For example:
+No output is produced when no rules are triggered. Invalid input results in an error message and a non-zero exit code.
 
-```text
-2026-09-03  1  /v1/payments  sla_breach > 300ms (2d)
-2026-09-06  2  /v1/orders  pct_spike >= 25% (5d)
-```
+## Design Decisions
 
-No line is emitted when no rule is triggered. Invalid input produces an error message on stderr and a non-zero exit code.
+- **Daily aggregation:** Groups observations by endpoint and date, averaging their metrics before evaluation.
+- **Calendar-based evaluation:** Consecutive-day rules and trailing windows account for missing dates.
+- **Separation of concerns:** Parsing, data models, and rule evaluation are kept in separate modules.
+- **Deterministic results:** Input row order does not affect the final alert output.
+- **Validation:** Rejects malformed dates, missing columns, invalid metrics, non-finite values, and unsupported rule configurations.
 
-## Design decisions
+## AI Assistance and What I Changed
 
-- **Separate parsing from evaluation:** input validation stays out of the rule engine, making each part easier to test.
-- **Daily aggregation:** duplicate endpoint/date rows are averaged into one daily observation, so rule evaluation has a consistent time grain.
-- **Calendar-based windows:** missing dates are not silently treated as observations. Consecutive-day and trailing-window rules require actual calendar continuity.
-- **Deterministic output:** alerts are sorted by date, rule ID, and endpoint.
-- **No external runtime dependencies:** CSV, JSON, dates, and calculations are handled with the Python standard library.
+I used an AI assistant to help review the rule-engine design, explore edge cases, and generate test cases. Some of the prompts included:
 
-## Project structure
+- "Review this telemetry rule engine for edge cases in real-world data."
+- "Include tests for duplicate daily observations, independent endpoint evaluation, incomplete trailing windows, and invalid input."
+- "Why should changing the input row order not change the output?"
+- "What exactly should p95 volatility measure within a window?"
+
+**One issue the AI assistant initially missed was duplicate observations on the same date.**
+
+Initially, our sample data contained observations from different dates, with only one observation per endpoint per day. While adding more test cases, I copied an existing test case and changed its metric values but accidentally kept the same date.
+
+That made me realise we had not considered the possibility of multiple observations for the same endpoint on the same day.
+
+Consider the SLA breach rule. It tracks the number of consecutive calendar days on which response time exceeds a configured threshold. If multiple observations from the same day are treated as separate days, the program could incorrectly count them as consecutive breaches even though only one calendar day had passed.
+
+The AI assistant had not accounted for this scenario in its initial implementation. I identified it while expanding the test suite and added a test to reproduce the issue.
+
+To address it, we introduced **daily aggregation**. Observations belonging to the same endpoint and calendar date are grouped together, and their metrics are averaged before rule evaluation.
+
+This ensures that multiple observations on one day contribute to a single daily metric rather than being incorrectly counted as multiple days.
+
+## Project Structure
 
 ```text
 .
