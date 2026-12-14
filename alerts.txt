@@ -1,0 +1,1 @@
+2026-09-03  1  /v1/payments  sla_breach > 300ms (2d)\n2026-09-04  2  /v1/orders  pct_spike >= 25% (2d)\n2026-09-04  4  /v1/orders  p95_volatility > 120ms (3d)\n2026-09-05  2  /v1/orders  pct_spike >= 25% (2d)\n2026-09-05  4  /v1/orders  p95_volatility > 120ms (3d)\n
