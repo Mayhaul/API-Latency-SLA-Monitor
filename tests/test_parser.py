@@ -12,7 +12,7 @@ CSV_FIELDS = ["date", "endpoint", "response_time_ms", "error_rate", "p95_ms"]
 def write_telemetry(tmp_path, rows, fields=CSV_FIELDS):
     path = tmp_path / "telemetry.csv"
     with path.open("w", newline="", encoding="utf-8") as csv_file:
-        writer = csv.DictWriter(csv_file, fieldnames=fields)
+        writer = csv.DictWriter(csv_file, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
     return path
